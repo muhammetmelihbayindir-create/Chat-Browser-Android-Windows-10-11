@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Chat Browser</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#efeae2;--panel:#fff;--side:#fff;--text:#111b21;--sub:#667781;--mine:#d9fdd3;--theirs:#fff;--accent:#00a884;--line:#e9edef;--head:#008069}
+@media (prefers-color-scheme:dark){:root{--bg:#0b141a;--panel:#202c33;--side:#111b21;--text:#e9edef;--sub:#8696a0;--mine:#005c4b;--theirs:#202c33;--line:#222d34;--head:#1f2c34}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--side);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#app{display:flex;height:100%}
+#side{width:340px;max-width:100%;border-right:1px solid var(--line);display:flex;flex-direction:column;background:var(--side)}
+.top{background:var(--head);color:#fff;padding:14px 16px;font-weight:700;font-size:18px;display:flex;justify-content:space-between;align-items:center}
+.me{padding:12px 16px;border-bottom:1px solid var(--line);font-size:13px;color:var(--sub)}
+.code{display:inline-block;font:700 18px ui-monospace,Menlo,monospace;letter-spacing:3px;color:var(--accent);background:var(--panel);border:1px dashed var(--accent);border-radius:8px;padding:4px 10px;margin-top:6px;cursor:pointer}
+.add{display:flex;gap:6px;padding:10px 16px;border-bottom:1px solid var(--line)}
+input{flex:1;min-width:0;border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:20px;padding:10px 14px;font-size:15px;outline:none}
+button{background:var(--accent);color:#fff;border:0;border-radius:20px;padding:10px 16px;font-weight:600;cursor:pointer;font-size:14px}
+select{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.5);border-radius:8px;padding:4px;font-size:13px}
+select option{color:#000}
+#list{flex:1;overflow-y:auto}
+.f{display:flex;gap:12px;align-items:center;padding:12px 16px;cursor:pointer;border-bottom:1px solid var(--line)}
+.f:hover,.f.on{background:var(--panel)}
+.av{width:42px;height:42px;border-radius:50%;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;flex:none}
+#main{flex:1;display:flex;flex-direction:column;min-width:0;background:var(--bg)}
+#chead{background:var(--head);color:#fff;padding:10px 16px;display:flex;align-items:center;gap:12px;min-height:58px}
+#back{display:none;background:none;padding:4px 8px;font-size:20px}
+#msgs{flex:1;overflow-y:auto;padding:16px 8%;display:flex;flex-direction:column;gap:4px}
+.m{max-width:75%;padding:7px 10px 5px;border-radius:10px;background:var(--theirs);align-self:flex-start;overflow-wrap:anywhere;box-shadow:0 1px 1px rgba(0,0,0,.12);white-space:pre-wrap}
+.m.me{background:var(--mine);align-self:flex-end}
+.m small{display:block;text-align:right;font-size:11px;color:var(--sub);margin-top:2px}
+#bar{display:flex;gap:8px;padding:10px 12px;background:var(--panel)}
+.empty{margin:auto;text-align:center;color:var(--sub);padding:20px}
+.err{color:#e55;font-size:12px;padding:0 16px 8px}
+@media(max-width:700px){#side{width:100%}#main{display:none}.chat #side{display:none}.chat #main{display:flex}#back{display:block}#msgs{padding:12px}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="side">
+    <div class="top"><span>💬 Chat Browser</span><select id="lang" aria-label="Language"><option value="tr">Türkçe</option><option value="en">English</option><option value="nl">Nederlands</option></select></div>
+    <div class="me" id="me"></div>
+    <div class="add"><input id="ci" maxlength="6" autocapitalize="characters"><button id="ab"></button></div>
+    <div class="err" id="err"></div>
+    <div id="list"></div>
+  </div>
+  <div id="main">
+    <div id="chead"><button id="back">←</button><div class="av" id="hav" style="display:none"></div><div><b id="hn"></b><br><small id="hs" style="opacity:.8"></small></div></div>
+    <div id="msgs"><div class="empty" id="intro"></div></div>
+    <div id="bar" style="display:none"><input id="mi" autocomplete="off"><button id="sb"></button></div>
+  </div>
+</div>
+<script src="peerjs.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const D={
+tr:{mycode:"Senin arkadaş kodun (kopyalamak için dokun):",copied:"Kopyalandı",loading:"Bağlanıyor…",netErr:"Sunucuya bağlanılamadı. İnternetini kontrol et.",noFriends:"Henüz arkadaşın yok. Bir kod ekle!",friend:"Arkadaş",hi:"Merhaba de 👋",own:"Bu senin kendi kodun.",bad:"Kod 6 karakter olmalı.",on:"çevrimiçi",off:"çevrimdışı",phCode:"Arkadaş kodu gir",add:"Ekle",pick:"Bir sohbet seç",intro:"Kodunu arkadaşına gönder ya da onun kodunu girerek başla. Mesajların iletilmesi için ikinizin de uygulamayı açık tutması gerekir.",phMsg:"Mesaj yaz",send:"Gönder",nick:"Takma adın ne?"},
+en:{mycode:"Your friend code (tap to copy):",copied:"Copied",loading:"Connecting…",netErr:"Could not reach the server. Check your internet.",noFriends:"No friends yet. Add a code!",friend:"Friend",hi:"Say hi 👋",own:"This is your own code.",bad:"The code must be 6 characters.",on:"online",off:"offline",phCode:"Enter friend code",add:"Add",pick:"Select a chat",intro:"Send your code to a friend or enter theirs to start. Both of you need to keep the app open for messages to be delivered.",phMsg:"Type a message",send:"Send",nick:"What is your nickname?"},
+nl:{mycode:"Jouw vriendcode (tik om te kopiëren):",copied:"Gekopieerd",loading:"Verbinden…",netErr:"Kan de server niet bereiken. Controleer je internet.",noFriends:"Nog geen vrienden. Voeg een code toe!",friend:"Vriend",hi:"Zeg hallo 👋",own:"Dit is je eigen code.",bad:"De code moet 6 tekens hebben.",on:"online",off:"offline",phCode:"Voer vriendcode in",add:"Toevoegen",pick:"Kies een chat",intro:"Stuur je code naar een vriend of voer de zijne in om te beginnen. Jullie moeten allebei de app open houden om berichten te ontvangen.",phMsg:"Typ een bericht",send:"Verzenden",nick:"Wat is je bijnaam?"}};
+const LOC={tr:"tr-TR",en:"en-GB",nl:"nl-BE"};
+let lang="tr",meState="loading",peer=null,active=null,S={},conns={},trying={},retry=0;
+const t=k=>D[lang][k];
+const A="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const rnd=()=>Array.from({length:6},()=>A[Math.floor(Math.random()*A.length)]).join("");
+const save=()=>{try{localStorage.setItem("cb2",JSON.stringify(S))}catch(e){}};
+const err=s=>{$("err").textContent=s||""};
+const fr=c=>S.friends.find(f=>f.code===c);
+const nm=c=>{const f=fr(c);return f&&f.name||c};
+const isOn=c=>!!(conns[c]&&conns[c].open);
+
+function askNick(){return new Promise(res=>{
+  const o=document.createElement("div");o.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:9";
+  const b=document.createElement("div");b.style.cssText="background:var(--panel);padding:20px;border-radius:12px;display:flex;flex-direction:column;gap:10px;width:min(320px,90%)";
+  const l=document.createElement("div");l.textContent=t("nick");
+  const i=document.createElement("input");i.maxLength=30;
+  const k=document.createElement("button");k.textContent="OK";
+  const done=()=>{o.remove();res(i.value.trim().slice(0,30)||"User")};
+  k.onclick=done;i.onkeydown=e=>{if(e.key==="Enter")done()};
+  b.append(l,i,k);o.append(b);document.body.append(o);i.focus();
+})}
+function renderMe(){
+  const m=$("me");
+  if(meState==="ok"&&S.code){
+    m.textContent="";
+    const c=document.createElement("span");c.className="code";c.textContent=S.code;
+    c.onclick=()=>{try{navigator.clipboard.writeText(S.code)}catch(e){};c.textContent=t("copied");setTimeout(()=>c.textContent=S.code,1200)};
+    m.append(document.createTextNode(t("mycode")),document.createElement("br"),c);
+  }else m.textContent=t(meState);
+}
+function setLang(l){
+  lang=D[l]?l:"en";
+  try{localStorage.setItem("cb-lang",lang)}catch(e){}
+  document.documentElement.lang=lang;$("lang").value=lang;
+  $("ci").placeholder=t("phCode");$("ab").textContent=t("add");$("mi").placeholder=t("phMsg");$("sb").textContent=t("send");
+  const i=$("intro");if(i)i.textContent=t("intro");
+  if(!active)$("hn").textContent=t("pick");
+  renderMe();if(S.friends){renderList();if(active){renderMsgs();updateStatus()}}
+}
+function renderList(){
+  const l=$("list");l.textContent="";
+  if(!S.friends.length){const d=document.createElement("div");d.className="empty";d.textContent=t("noFriends");l.append(d);return}
+  S.friends.forEach(f=>{
+    const r=document.createElement("div");r.className="f"+(f.code===active?" on":"");
+    const a=document.createElement("div");a.className="av";a.textContent=nm(f.code)[0].toUpperCase();
+    const n=document.createElement("div");n.style.flex="1";n.textContent=nm(f.code);
+    const d=document.createElement("span");d.textContent="●";d.style.color=isOn(f.code)?"var(--accent)":"var(--sub)";d.style.opacity=isOn(f.code)?"1":".4";
+    r.append(a,n,d);r.onclick=()=>openChat(f.code);l.append(r);
+  });
+}
+function updateStatus(){if(active){$("hn").textContent=nm(active);$("hs").textContent=t(isOn(active)?"on":"off")}}
+function renderMsgs(){
+  const box=$("msgs");box.textContent="";
+  const ms=(S.msgs[active]||[]);
+  if(!ms.length){const d=document.createElement("div");d.className="empty";d.textContent=t("hi");box.append(d)}
+  ms.forEach(m=>{
+    const d=document.createElement("div");d.className="m"+(m.me?" me":"");
+    d.append(document.createTextNode(m.text));
+    const s=document.createElement("small");s.textContent=(m.pending?"⏳ ":"")+new Date(m.ts).toLocaleTimeString(LOC[lang],{hour:"2-digit",minute:"2-digit"});
+    d.append(s);box.append(d);
+  });
+  box.scrollTop=box.scrollHeight;
+}
+function openChat(c){
+  active=c;renderList();
+  document.body.classList.add("chat");
+  $("hav").style.display="flex";$("hav").textContent=nm(c)[0].toUpperCase();
+  $("bar").style.display="flex";
+  renderMsgs();updateStatus();connect(c);
+}
+function addMsg(c,m){
+  S.msgs[c]=(S.msgs[c]||[]).concat(m).slice(-500);save();
+  if(active===c)renderMsgs();
+}
+function ensureFriend(c,name){
+  let f=fr(c);
+  if(!f){S.friends.push({code:c,name:name||c})}
+  else if(name&&f.name!==name){f.name=name}
+  else return;
+  save();renderList();updateStatus();
+}
+function flush(c){
+  const ms=S.msgs[c]||[];let ch=false;
+  ms.forEach(m=>{if(m.pending&&isOn(c)){conns[c].send({t:"msg",text:m.text});delete m.pending;ch=true}});
+  if(ch){save();if(active===c)renderMsgs()}
+}
+function wire(cn){
+  const c=cn.peer.replace("cbapp-","");
+  cn.on("open",()=>{conns[c]=cn;cn.send({t:"hi",name:S.name});flush(c);renderList();updateStatus()});
+  cn.on("data",d=>{
+    if(!d)return;
+    if(d.t==="hi")ensureFriend(c,String(d.name||"").slice(0,30));
+    else if(d.t==="msg"){ensureFriend(c);addMsg(c,{me:false,text:String(d.text).slice(0,2000),ts:Date.now()})}
+  });
+  cn.on("close",()=>{if(conns[c]===cn)delete conns[c];renderList();updateStatus()});
+  cn.on("error",()=>{});
+}
+function connect(c){
+  if(isOn(c)||!peer||peer.destroyed||peer.disconnected||!peer.open)return;
+  if(Date.now()-(trying[c]||0)<10000)return;
+  trying[c]=Date.now();wire(peer.connect("cbapp-"+c,{reliable:true}));
+}
+function send(){
+  const x=$("mi").value.trim();if(!x||!active)return;
+  $("mi").value="";
+  const m={me:true,text:x.slice(0,2000),ts:Date.now()};
+  if(isOn(active))conns[active].send({t:"msg",text:m.text});
+  else{m.pending=true;connect(active)}
+  addMsg(active,m);
+}
+function addFriend(){
+  err("");const c=$("ci").value.trim().toUpperCase();if(!c)return;
+  if(c===S.code){err(t("own"));return}
+  if(!/^[A-HJ-NP-Z2-9]{6}$/.test(c)){err(t("bad"));return}
+  ensureFriend(c);$("ci").value="";openChat(c);
+}
+function startPeer(){
+  peer=new Peer("cbapp-"+S.code);
+  peer.on("open",()=>{retry=0;meState="ok";renderMe();S.friends.forEach(f=>connect(f.code))});
+  peer.on("connection",wire);
+  peer.on("disconnected",()=>{try{peer.reconnect()}catch(e){}});
+  peer.on("error",e=>{
+    if(e.type==="unavailable-id"&&retry<6){retry++;try{peer.destroy()}catch(x){};setTimeout(startPeer,4000)}
+    else if(e.type!=="peer-unavailable"){meState="netErr";renderMe();setTimeout(()=>{if(meState==="netErr"){try{peer.destroy()}catch(x){};startPeer()}},10000)}
+  });
+}
+async function main(){
+  try{S=JSON.parse(localStorage.getItem("cb2"))||{}}catch(e){S={}}
+  S.friends=S.friends||[];S.msgs=S.msgs||{};
+  let sv=null;try{sv=localStorage.getItem("cb-lang")}catch(e){}
+  $("lang").onchange=e=>setLang(e.target.value);
+  $("ab").onclick=addFriend;$("ci").onkeydown=e=>{if(e.key==="Enter")addFriend()};
+  $("sb").onclick=send;$("mi").onkeydown=e=>{if(e.key==="Enter")send()};
+  $("back").onclick=()=>document.body.classList.remove("chat");
+  setLang(sv||(navigator.language||"en").slice(0,2).toLowerCase());
+  if(!S.code)S.code=rnd();
+  if(!S.name)S.name=await askNick();
+  save();renderList();startPeer();
+  setInterval(()=>{S.friends.forEach(f=>connect(f.code));updateStatus()},15000);
+}
+main();
+</script>
+</body>
+</html>
